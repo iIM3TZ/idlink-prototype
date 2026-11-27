@@ -15,7 +15,7 @@ const state = {
   su: { name: '', email: '', org: '', role: 'police', pw: '' },
   cases: SEED.map(c => ({ ...c })),
   region: 'All', q: '', typeF: 'All', statusF: 'All',
-  viewId: null, newStatus: 'Open',
+  viewId: null, newStatus: 'Open', editId: null,
   form: { ...EMPTY_FORM }, photo: false, formErr: '',
   matchCase: 'MP-001', searched: false, pick: 0, decisions: {},
   toast: '', hist: []
@@ -31,6 +31,10 @@ function esc(v) {
 const isPolice = () => state.role === 'police';
 const typeLabel = t => (t === 'missing' ? 'Missing person' : 'Unidentified person');
 const byId = id => state.cases.find(c => c.id === id);
+// Police Officers register missing persons; Healthcare Users register unidentified persons
+const ownType = () => (isPolice() ? 'missing' : 'unidentified');
+const registerLabel = () => (isPolice() ? 'Register Missing Person' : 'Register Unidentified Person');
+const canEdit = c => c && c.type === ownType();
 
 function badge(status) {
   const cls = { 'Open': 'open', 'Under review': 'review', 'Matched': 'matched', 'Closed': 'closed' }[status] || 'open';
@@ -157,10 +161,10 @@ function loginView() {
 function sidebarView() {
   const items = [['dash', 'Dashboard'], ['cases', 'Cases']];
   if (isPolice()) items.push(['match', 'Matching']);
-  items.push(['add', 'Add Case']);
+  items.push(['add', registerLabel()]);
   return `
   <nav class="sidebar" aria-label="Main">
-    ${items.map(([key, label]) => `<button type="button" class="nav ${state.screen === key ? 'on' : ''}" data-action="go" data-arg="${key}">${label}</button>`).join('')}
+    ${items.map(([key, label]) => `<button type="button" class="nav ${state.screen === key && !(key === 'add' && state.editId) ? 'on' : ''}" data-action="go" data-arg="${key}">${label}</button>`).join('')}
     <div class="spacer"></div>
     <button type="button" class="nav out" data-action="signOut">Sign out</button>
   </nav>`;
@@ -214,11 +218,11 @@ function dashboardView() {
 
   return `
   <div class="stack">
-    <div><h1>Dashboard</h1><p class="muted">An overview of cases and potential matches.</p></div>
+    <div><h1>Dashboard</h1><p class="muted">${isPolice() ? 'An overview of cases and potential matches.' : 'An overview of registered cases and their status.'}</p></div>
     <div class="stats">
       <div class="card"><div class="stat-label">Missing persons</div><div class="stat-value">${missing.length}</div></div>
       <div class="card"><div class="stat-label">Unidentified persons</div><div class="stat-value">${unid.length}</div></div>
-      <div class="card"><div class="stat-label">Potential matches</div><div class="stat-value">${potential.length}</div></div>
+      ${isPolice() ? `<div class="card"><div class="stat-label">Potential matches</div><div class="stat-value">${potential.length}</div></div>` : ''}
     </div>
     <div class="dash-grid">
       <section class="card map-card">
@@ -275,7 +279,10 @@ function detailsView() {
   <section class="card details">
     <div class="row between">
       <h2>Case details: ${esc(v.id)}</h2>
-      <button type="button" class="btn" data-action="closeView">Close</button>
+      <div class="row">
+        ${canEdit(v) ? `<button type="button" class="btn" data-action="editCase" data-arg="${esc(v.id)}">Edit case</button>` : ''}
+        <button type="button" class="btn" data-action="closeView">Close</button>
+      </div>
     </div>
     <div class="details-body">
       <div class="photo">${personIcon(34)}${v.photo ? 'Case photo' : 'No photo'}</div>
@@ -284,6 +291,7 @@ function detailsView() {
       </div>
     </div>
     <div class="details-foot">${statusControl}</div>
+    ${canEdit(v) ? '' : `<span style="font-size:12px;color:var(--muted)">${isM ? 'Missing-person cases are registered and edited by police officers.' : 'Unidentified-person cases are registered and edited by healthcare users.'}</span>`}
   </section>`;
 }
 
@@ -307,7 +315,7 @@ function casesView() {
     ${detailsView()}
     <div class="row between">
       <h2 style="font-size:19px">Registered cases</h2>
-      <button type="button" class="btn pri" data-action="go" data-arg="add">Add case</button>
+      <button type="button" class="btn pri" data-action="go" data-arg="add">${registerLabel()}</button>
     </div>
     <div class="card table-card">
       <table>
@@ -324,10 +332,14 @@ function casesView() {
 
 function addView() {
   const f = state.form;
-  const police = isPolice();
+  const editing = state.editId ? byId(state.editId) : null;
+  // The form follows the case type: missing person (police) or unidentified person (healthcare)
+  const police = editing ? editing.type === 'missing' : isPolice();
+  const title = editing ? 'Edit Case: ' + esc(editing.id) : registerLabel();
+  const sub = editing ? 'Update the case information. Matching runs again automatically after saving.' : 'Enter the available details and add a case photo.';
   return `
   <div class="stack">
-    <div><h1>${police ? 'Register Missing Person' : 'Register Unidentified Person'}</h1><p class="muted">Enter the available details and add a case photo.</p></div>
+    <div><h1>${title}</h1><p class="muted">${sub}</p></div>
     <section class="card form-card">
       <h2>Case information</h2>
       <div class="form-grid">
@@ -353,7 +365,7 @@ function addView() {
           ${state.formErr ? `<p class="error">${esc(state.formErr)}</p>` : ''}
           <div class="row">
             <button type="button" class="btn" style="width:120px" data-action="cancelAdd">Cancel</button>
-            <button type="button" class="btn pri" style="width:140px" data-action="saveCase">Save case</button>
+            <button type="button" class="btn pri" style="width:140px" data-action="saveCase">${editing ? 'Save changes' : 'Save case'}</button>
           </div>
         </div>
       </div>
@@ -499,7 +511,19 @@ const actions = {
   },
 
   signOut: () => set({ screen: 'login', auth: 'signin', email: '', pw: '', viewId: null, hist: [] }),
-  go: screen => nav(screen, { formErr: '' }),
+  go(screen) {
+    // Opening the register screen from the menu always starts a new, empty case
+    if (screen === 'add') return nav('add', { editId: null, form: { ...EMPTY_FORM }, photo: false, formErr: '' });
+    nav(screen, { formErr: '', editId: null });
+  },
+
+  editCase(id) {
+    const c = byId(id);
+    if (!canEdit(c)) return flash('You can only edit ' + (isPolice() ? 'missing-person' : 'unidentified-person') + ' cases.');
+    const form = {};
+    Object.keys(EMPTY_FORM).forEach(k => { form[k] = c[k] == null ? '' : String(c[k]); });
+    nav('add', { editId: id, form, photo: !!c.photo, formErr: '' });
+  },
 
   back() {
     const h = state.hist.slice();
@@ -523,17 +547,33 @@ const actions = {
   },
 
   togglePhoto: () => set({ photo: !state.photo, formErr: '' }),
-  cancelAdd: () => nav('dash', { form: { ...EMPTY_FORM }, photo: false, formErr: '' }),
+  cancelAdd() {
+    const id = state.editId;
+    if (id) return nav('cases', { editId: null, viewId: id, form: { ...EMPTY_FORM }, photo: false, formErr: '' });
+    nav('dash', { form: { ...EMPTY_FORM }, photo: false, formErr: '' });
+  },
 
   saveCase() {
     const f = state.form;
-    const police = isPolice();
+    const editing = state.editId ? byId(state.editId) : null;
+    const police = editing ? editing.type === 'missing' : isPolice();
     const need = police
       ? [['name', 'full name'], ['gender', 'gender'], ['region', 'last-seen region'], ['date', 'last-seen date']]
       : [['gender', 'gender'], ['region', 'region found'], ['date', 'date found'], ['facility', 'healthcare facility']];
     const missingFields = need.filter(([k]) => !String(f[k] || '').trim()).map(([, label]) => label);
     if (missingFields.length) return set({ formErr: 'Please enter: ' + missingFields.join(', ') + '.' });
     if (!state.photo) return set({ formErr: 'Please upload a case photo.' });
+
+    if (editing) {
+      const id = editing.id;
+      state.cases = state.cases.map(c => (c.id === id ? {
+        ...c, name: police ? f.name.trim() : 'Unknown',
+        gender: f.gender, age: f.age, height: f.height, clothing: f.clothing, marks: f.marks,
+        region: f.region, date: f.date, facility: police ? '' : f.facility
+      } : c));
+      nav('cases', { editId: null, form: { ...EMPTY_FORM }, photo: false, formErr: '', viewId: id, newStatus: byId(id).status });
+      return flash(id + ' updated. Matching has restarted in the background.');
+    }
 
     const prefix = police ? 'MP' : 'UP';
     const n = state.cases.filter(c => c.id.startsWith(prefix)).length + 1;
@@ -545,7 +585,7 @@ const actions = {
       region: f.region, date: f.date, status: 'Open', facility: police ? '' : f.facility, photo: true
     };
     state.cases = state.cases.concat([newCase]);
-    nav('cases', { form: { ...EMPTY_FORM }, photo: false, formErr: '', viewId: id, newStatus: 'Open' });
+    nav('cases', { editId: null, form: { ...EMPTY_FORM }, photo: false, formErr: '', viewId: id, newStatus: 'Open' });
     flash(id + ' registered. Automatic matching has started.');
   },
 
