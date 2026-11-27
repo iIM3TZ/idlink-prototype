@@ -35,6 +35,8 @@ const byId = id => state.cases.find(c => c.id === id);
 const ownType = () => (isPolice() ? 'missing' : 'unidentified');
 const registerLabel = () => (isPolice() ? 'Register Missing Person' : 'Register Unidentified Person');
 const canEdit = c => c && c.type === ownType();
+// Police Officers see every case; Healthcare Users see unidentified-person cases only
+const visibleCases = () => (isPolice() ? state.cases : state.cases.filter(c => c.type === 'unidentified'));
 
 function badge(status) {
   const cls = { 'Open': 'open', 'Under review': 'review', 'Matched': 'matched', 'Closed': 'closed' }[status] || 'open';
@@ -86,6 +88,7 @@ function flash(msg) {
 
 function openCase(id) {
   const c = byId(id);
+  if (!c || !visibleCases().includes(c)) return;
   nav('cases', { viewId: id, newStatus: c ? c.status : 'Open' });
 }
 
@@ -171,8 +174,9 @@ function sidebarView() {
 }
 
 function dashboardView() {
-  const missing = state.cases.filter(c => c.type === 'missing');
-  const unid = state.cases.filter(c => c.type === 'unidentified');
+  const cases = visibleCases();
+  const missing = cases.filter(c => c.type === 'missing');
+  const unid = cases.filter(c => c.type === 'unidentified');
   const pairs = allPairs();
   const potential = pairs.filter(p => p.score >= 60 && state.decisions[p.key] !== 'Rejected');
   const notes = pairs.filter(p => p.score >= 60 && !state.decisions[p.key]);
@@ -182,13 +186,13 @@ function dashboardView() {
     const u = unid.filter(c => c.region === r).length;
     const on = state.region === r;
     return `
-      <button type="button" class="marker ${on ? 'on' : ''}" style="left:${POS[r][0]}%;top:${POS[r][1]}%" data-action="pickRegion" data-arg="${r}" aria-label="${r}: ${m} missing, ${u} unidentified">
+      <button type="button" class="marker ${on ? 'on' : ''}" style="left:${POS[r][0]}%;top:${POS[r][1]}%" data-action="pickRegion" data-arg="${r}" aria-label="${r}: ${isPolice() ? m + ' missing, ' : ''}${u} unidentified">
         <span class="pins">${m ? `<span class="pin m">${m}</span>` : ''}${u ? `<span class="pin u">${u}</span>` : ''}</span>
         <span class="marker-name">${r}</span>
       </button>`;
   }).join('');
 
-  const regionList = state.region === 'All' ? state.cases : state.cases.filter(c => c.region === state.region);
+  const regionList = state.region === 'All' ? cases : cases.filter(c => c.region === state.region);
   const regionCases = regionList.map(c => `
       <button type="button" class="case-link" data-action="openCase" data-arg="${esc(c.id)}">
         <span class="dot ${c.type === 'missing' ? 'm' : 'u'}"></span><b>${esc(c.id)}</b><span>${typeLabel(c.type)}</span>
@@ -220,9 +224,13 @@ function dashboardView() {
   <div class="stack">
     <div><h1>Dashboard</h1><p class="muted">${isPolice() ? 'An overview of cases and potential matches.' : 'An overview of registered cases and their status.'}</p></div>
     <div class="stats">
-      <div class="card"><div class="stat-label">Missing persons</div><div class="stat-value">${missing.length}</div></div>
+      ${isPolice()
+        ? `<div class="card"><div class="stat-label">Missing persons</div><div class="stat-value">${missing.length}</div></div>
       <div class="card"><div class="stat-label">Unidentified persons</div><div class="stat-value">${unid.length}</div></div>
-      ${isPolice() ? `<div class="card"><div class="stat-label">Potential matches</div><div class="stat-value">${potential.length}</div></div>` : ''}
+      <div class="card"><div class="stat-label">Potential matches</div><div class="stat-value">${potential.length}</div></div>`
+        : `<div class="card"><div class="stat-label">Unidentified persons</div><div class="stat-value">${unid.length}</div></div>
+      <div class="card"><div class="stat-label">Open cases</div><div class="stat-value">${unid.filter(c => c.status === 'Open').length}</div></div>
+      <div class="card"><div class="stat-label">Matched cases</div><div class="stat-value">${unid.filter(c => c.status === 'Matched').length}</div></div>`}
     </div>
     <div class="dash-grid">
       <section class="card map-card">
@@ -234,7 +242,7 @@ function dashboardView() {
           <svg viewBox="0 0 600 340" aria-hidden="true"><path d="M160 32 L218 24 L300 70 L372 76 L396 116 L418 150 L438 182 L452 204 L512 204 L522 216 L472 256 L382 280 L302 300 L258 320 L240 296 L216 250 L190 202 L150 142 L118 96 L96 76 L126 60 Z" fill="#dcebe6" stroke="#7fa79c" stroke-width="2" stroke-linejoin="round"></path></svg>
           ${markers}
         </div>
-        <div class="legend"><span><i class="dot m"></i>Missing person</span><span><i class="dot u"></i>Unidentified person</span></div>
+        <div class="legend">${isPolice() ? '<span><i class="dot m"></i>Missing person</span>' : ''}<span><i class="dot u"></i>Unidentified person</span></div>
       </section>
       <div class="side-col">
         <section class="card stack-sm">
@@ -250,7 +258,7 @@ function dashboardView() {
 
 function detailsView() {
   const v = byId(state.viewId);
-  if (!v) return '';
+  if (!v || !visibleCases().includes(v)) return '';
   const isM = v.type === 'missing';
   const fields = [
     ['Type', typeLabel(v.type)],
@@ -297,8 +305,9 @@ function detailsView() {
 
 function casesView() {
   const q = state.q.trim().toLowerCase();
-  const rows = state.cases.filter(c => {
-    if (state.typeF !== 'All' && c.type !== state.typeF) return false;
+  const cases = visibleCases();
+  const rows = cases.filter(c => {
+    if (isPolice() && state.typeF !== 'All' && c.type !== state.typeF) return false;
     if (state.statusF !== 'All' && c.status !== state.statusF) return false;
     if (q && !c.id.toLowerCase().includes(q) && !c.name.toLowerCase().includes(q)) return false;
     return true;
@@ -306,10 +315,10 @@ function casesView() {
 
   return `
   <div class="stack">
-    <div><h1>Cases</h1><p class="muted">Search, review and update registered cases.</p></div>
+    <div><h1>Cases</h1><p class="muted">${isPolice() ? 'Search, review and update registered cases.' : 'Search, review and update unidentified-person cases.'}</p></div>
     <div class="card filters">
       <label class="lbl">Search cases<input id="q" class="inp" placeholder="Case ID or person name" value="${esc(state.q)}" data-bind="q"></label>
-      <label class="lbl">Case type<select class="inp" data-bind="typeF">${options([['All', 'All types'], ['missing', 'Missing person'], ['unidentified', 'Unidentified person']], state.typeF)}</select></label>
+      ${isPolice() ? `<label class="lbl">Case type<select class="inp" data-bind="typeF">${options([['All', 'All types'], ['missing', 'Missing person'], ['unidentified', 'Unidentified person']], state.typeF)}</select></label>` : ''}
       <label class="lbl">Status<select class="inp" data-bind="statusF">${options([['All', 'All statuses'], ...STATUSES], state.statusF)}</select></label>
     </div>
     ${detailsView()}
@@ -326,7 +335,7 @@ function casesView() {
       </table>
       ${rows.length === 0 ? '<p class="muted" style="margin:12px">No cases match your search.</p>' : ''}
     </div>
-    <div class="small">Showing ${rows.length} of ${state.cases.length} cases</div>
+    <div class="small">Showing ${rows.length} of ${cases.length} cases</div>
   </div>`;
 }
 
