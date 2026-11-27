@@ -368,4 +368,47 @@ td:first-child { font-weight: 700; }
   .sidebar .nav { width: auto; }
   .sidebar .spacer { display: none; }
   .toast { left: 16px; right: 16px; bottom: 16px; max-width: none; }
+
+  /* iPhone zooms in on inputs smaller than 16px - keep them at 16px */
+  .inp { font-size: 16px; }
+  .lbl[style*="width"] { width: 100% !important; }
+
+  /* Cases table becomes one card per case so nothing is cut off */
+  .table-card { padding: 4px 16px; overflow: visible; }
+  table, tbody { display: block; min-width: 0; }
+  thead { display: none; }
+  tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "id status" "type action" "region action";
+    gap: 4px 12px;
+    align-items: center;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+  }
+  tbody tr:first-child { border-top: none; }
+  td { padding: 0; border: none; }
+  td:nth-child(1) { grid-area: id; font-size: 15px; }
+  td:nth-child(2) { grid-area: type; color: var(--muted-2); font-size: 13px; }
+  td:nth-child(3) { grid-area: region; color: var(--muted); font-size: 13px; }
+  td:nth-child(4) { grid-area: status; justify-self: end; }
+  td:nth-child(5) { grid-area: action; justify-self: end; }
+
+  /* Matching results: keep the case number and score on one line each */
+  .result { flex-wrap: wrap; row-gap: 8px; }
+  .result-id, .score { white-space: nowrap; }
+  .match-bar .btn { width: 100% !important; }
+  .match-bar > .stack-sm { width: 100%; }
+
+  /* Smaller map markers so regions do not overlap on a phone */
+  .marker { padding: 2px; gap: 1px; }
+  .pin { min-width: 18px; height: 18px; font-size: 10px; border-width: 1.5px; }
+  .marker-name { font-size: 10px; }
+  .legend { flex-wrap: wrap; gap: 8px 16px; }
+  .person-body { gap: 14px; }
+
+  /* Buttons at the bottom of forms fill the width */
+  .form-actions { width: 100%; align-items: stretch; }
+  .form-actions .row > .btn { flex: 1; width: auto !important; }
+  .details-foot .row { width: 100%; }
 }
