@@ -4,6 +4,13 @@
    so a page refresh resets the demo to the sample data.
    =========================================================== */
 
+// Matches already confirmed in the sample data (see data.js)
+function initialDecisions() {
+  const d = {};
+  Object.keys(MATCHES).forEach(mp => MATCHES[mp].forEach(m => { if (m.decision) d[mp + '|' + m.up] = m.decision; }));
+  return d;
+}
+
 const EMPTY_FORM = { name: '', age: '', gender: '', height: '', clothing: '', marks: '', region: '', date: '', facility: '' };
 
 // ---------- Application state ----------
@@ -17,7 +24,7 @@ const state = {
   region: 'All', q: '', typeF: 'All', statusF: 'All',
   viewId: null, newStatus: 'Open', editId: null,
   form: { ...EMPTY_FORM }, photo: false, formErr: '',
-  matchCase: 'MP-001', searched: false, pick: 0, decisions: {},
+  matchCase: 'MP-001', searched: false, pick: 0, decisions: initialDecisions(),
   toast: '', hist: []
 };
 
@@ -178,7 +185,7 @@ function dashboardView() {
   const missing = cases.filter(c => c.type === 'missing');
   const unid = cases.filter(c => c.type === 'unidentified');
   const pairs = allPairs();
-  const potential = pairs.filter(p => p.score >= 60 && state.decisions[p.key] !== 'Rejected');
+  const potential = pairs.filter(p => p.score >= 60 && !state.decisions[p.key]);
   const notes = pairs.filter(p => p.score >= 60 && !state.decisions[p.key]);
 
   const markers = REGIONS.map(r => {
