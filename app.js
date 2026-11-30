@@ -20,6 +20,7 @@ const state = {
   role: 'police',             // police | health
   email: '', pw: '', loginErr: '', forgotSent: false,
   su: { name: '', email: '', org: '', role: 'police', pw: '' },
+  facility: 'King Fahad Medical City', // healthcare user's facility, taken from the account
   cases: SEED.map(c => ({ ...c })),
   region: 'All', q: '', typeF: 'All', statusF: 'All',
   viewId: null, newStatus: 'Open', editId: null,
@@ -367,7 +368,7 @@ function addView() {
         <label class="lbl">Distinctive marks<select class="inp" data-bind="form.marks">${options(MARKS, f.marks, 'Select marks')}</select></label>
         <label class="lbl">${police ? 'Last-seen region' : 'Region found'}<select class="inp" data-bind="form.region">${options(REGIONS, f.region, 'Select region')}</select></label>
         <label class="lbl">${police ? 'Last-seen date' : 'Date found'}<input id="f-date" class="inp" type="date" value="${esc(f.date)}" data-bind="form.date"></label>
-        ${!police ? `<label class="lbl">Healthcare facility<select class="inp" data-bind="form.facility">${options(FACILITIES, f.facility, 'Select facility')}</select></label>` : ''}
+        ${!police ? `<label class="lbl">Healthcare facility<input class="inp" value="${esc((editing && f.facility) || state.facility)}" readonly tabindex="-1"><span class="hint">Taken automatically from your account</span></label>` : ''}
       </div>
       <div class="form-foot">
         <div class="upload">
@@ -522,7 +523,7 @@ const actions = {
     const u = state.su;
     if (!u.name.trim() || !u.email.trim() || !u.org.trim()) return set({ loginErr: 'Fill in all fields.' });
     if (u.pw.length < 8) return set({ loginErr: 'Password must be at least 8 characters.' });
-    set({ role: u.role, screen: 'dash', auth: 'signin', loginErr: '', hist: [] });
+    set({ role: u.role, facility: u.role === 'health' ? u.org.trim() : state.facility, screen: 'dash', auth: 'signin', loginErr: '', hist: [] });
     flash('Account created. Welcome to ID Link, ' + u.name.trim() + '.');
   },
 
@@ -575,7 +576,7 @@ const actions = {
     const police = editing ? editing.type === 'missing' : isPolice();
     const need = police
       ? [['name', 'full name'], ['gender', 'gender'], ['region', 'last-seen region'], ['date', 'last-seen date']]
-      : [['gender', 'gender'], ['region', 'region found'], ['date', 'date found'], ['facility', 'healthcare facility']];
+      : [['gender', 'gender'], ['region', 'region found'], ['date', 'date found']];
     const missingFields = need.filter(([k]) => !String(f[k] || '').trim()).map(([, label]) => label);
     if (missingFields.length) return set({ formErr: 'Please enter: ' + missingFields.join(', ') + '.' });
     if (!state.photo) return set({ formErr: 'Please upload a case photo.' });
@@ -585,7 +586,7 @@ const actions = {
       state.cases = state.cases.map(c => (c.id === id ? {
         ...c, name: police ? f.name.trim() : 'Unknown',
         gender: f.gender, age: f.age, height: f.height, clothing: f.clothing, marks: f.marks,
-        region: f.region, date: f.date, facility: police ? '' : f.facility
+        region: f.region, date: f.date, facility: police ? '' : (editing.facility || state.facility)
       } : c));
       nav('cases', { editId: null, form: { ...EMPTY_FORM }, photo: false, formErr: '', viewId: id, newStatus: byId(id).status });
       return flash(id + ' updated. Matching has restarted in the background.');
@@ -598,7 +599,7 @@ const actions = {
       id, type: police ? 'missing' : 'unidentified',
       name: police ? f.name.trim() : 'Unknown',
       gender: f.gender, age: f.age, height: f.height, clothing: f.clothing, marks: f.marks,
-      region: f.region, date: f.date, status: 'Open', facility: police ? '' : f.facility, photo: true
+      region: f.region, date: f.date, status: 'Open', facility: police ? '' : state.facility, photo: true
     };
     state.cases = state.cases.concat([newCase]);
     nav('cases', { editId: null, form: { ...EMPTY_FORM }, photo: false, formErr: '', viewId: id, newStatus: 'Open' });
