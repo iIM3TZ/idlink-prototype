@@ -353,7 +353,7 @@ function addView() {
   // The form follows the case type: missing person (police) or unidentified person (healthcare)
   const police = editing ? editing.type === 'missing' : isPolice();
   const title = editing ? 'Edit Case: ' + esc(editing.id) : registerLabel();
-  const sub = editing ? 'Update the case information. Matching runs again automatically after saving.' : 'Enter the available details and add a case photo.';
+  const sub = editing ? 'Update the case information. Matching runs again automatically after saving.' : 'Enter the available details and add a case photo if available.';
   return `
   <div class="stack">
     <div><h1>${title}</h1><p class="muted">${sub}</p></div>
@@ -579,14 +579,13 @@ const actions = {
       : [['gender', 'gender'], ['region', 'region found'], ['date', 'date found']];
     const missingFields = need.filter(([k]) => !String(f[k] || '').trim()).map(([, label]) => label);
     if (missingFields.length) return set({ formErr: 'Please enter: ' + missingFields.join(', ') + '.' });
-    if (!state.photo) return set({ formErr: 'Please upload a case photo.' });
 
     if (editing) {
       const id = editing.id;
       state.cases = state.cases.map(c => (c.id === id ? {
         ...c, name: police ? f.name.trim() : 'Unknown',
         gender: f.gender, age: f.age, height: f.height, clothing: f.clothing, marks: f.marks,
-        region: f.region, date: f.date, facility: police ? '' : (editing.facility || state.facility)
+        region: f.region, date: f.date, facility: police ? '' : (editing.facility || state.facility), photo: state.photo
       } : c));
       nav('cases', { editId: null, form: { ...EMPTY_FORM }, photo: false, formErr: '', viewId: id, newStatus: byId(id).status });
       return flash(id + ' updated. Matching has restarted in the background.');
@@ -599,7 +598,7 @@ const actions = {
       id, type: police ? 'missing' : 'unidentified',
       name: police ? f.name.trim() : 'Unknown',
       gender: f.gender, age: f.age, height: f.height, clothing: f.clothing, marks: f.marks,
-      region: f.region, date: f.date, status: 'Open', facility: police ? '' : state.facility, photo: true
+      region: f.region, date: f.date, status: 'Open', facility: police ? '' : state.facility, photo: state.photo
     };
     state.cases = state.cases.concat([newCase]);
     nav('cases', { editId: null, form: { ...EMPTY_FORM }, photo: false, formErr: '', viewId: id, newStatus: 'Open' });
